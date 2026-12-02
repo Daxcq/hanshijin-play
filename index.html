@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>寒食烬 · 榫园遗证</title>
+  <link rel="icon" href="data:,">
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; background: #141716; color: #ece0c9; font: 16px/1.6 system-ui, sans-serif }
+    canvas { display: block; outline: none; width: 100vw; height: 100dvh; touch-action: none }
+    #loading { position: fixed; inset: 0; display: grid; align-content: center; justify-items: center; gap: 12px; padding: 2rem; text-align: center; background: #141716 }
+    #loading[hidden], [hidden] { display: none }
+    h1 { margin: 0; font: normal clamp(32px, 5vw, 58px)/1.3 "Songti SC", SimSun, serif }
+    p { margin: 0 }
+    progress { width: min(350px, 75vw); accent-color: #c6ac80 }
+    a { color: #cebfa6; text-underline-offset: .23em }
+    #credits { margin-top: 1.2rem; font-size: .85rem }
+  </style>
+  
+</head>
+<body>
+  <canvas id="canvas" tabindex="0" aria-label="寒食烬游戏画面"></canvas>
+  <section id="loading">
+    <h1>寒食烬 · 榫园遗证</h1>
+    <p id="message" role="status">正在载入试玩…</p>
+    <progress id="progress" aria-label="资源载入进度"></progress>
+    <a href="./" id="retry" hidden>重新打开试玩</a>
+    <a id="credits" href="credits/index.html" target="_blank" rel="noopener">制作与素材署名</a>
+    <noscript>请启用 JavaScript 后重新打开。</noscript>
+  </section>
+  <script src="index.js"></script>
+  <script>
+    const pack = {"size":270865800,"chunks":[{"url":"data/game-00-06d8e3a63338df5e.bin","size":16777216},{"url":"data/game-01-db879d13bd339424.bin","size":16777216},{"url":"data/game-02-943a1c75c1a8a9ec.bin","size":16777216},{"url":"data/game-03-83b9803ad8743e0e.bin","size":16777216},{"url":"data/game-04-15084ba355ee45bc.bin","size":16777216},{"url":"data/game-05-7461cc90fad0270e.bin","size":16777216},{"url":"data/game-06-5a8b6bdfaf095acb.bin","size":16777216},{"url":"data/game-07-f2415c86492f6ab4.bin","size":16777216},{"url":"data/game-08-4d5fb6ac7b140b18.bin","size":16777216},{"url":"data/game-09-8051aff9a48cdadf.bin","size":16777216},{"url":"data/game-10-c0b1ee77e36bee4f.bin","size":16777216},{"url":"data/game-11-6555a39fb714da6a.bin","size":16777216},{"url":"data/game-12-41254a788fbe3e79.bin","size":16777216},{"url":"data/game-13-dc55d5fa66189852.bin","size":16777216},{"url":"data/game-14-2cf1a6592dbf9f05.bin","size":16777216},{"url":"data/game-15-128ed120c2f308a6.bin","size":16777216},{"url":"data/game-16-4db90b79bfb97ee9.bin","size":2430344}]};
+    const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":270865800,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+    const loading = document.getElementById('loading');
+    const message = document.getElementById('message');
+    const progress = document.getElementById('progress');
+    function showExit(text) {
+      loading.hidden = false;
+      message.textContent = text;
+      progress.hidden = true;
+      document.getElementById('retry').hidden = false;
+    }
+
+    async function loadPack(engine) {
+      const bytes = new Uint8Array(pack.size);
+      let offset = 0;
+      progress.max = pack.size;
+      for (const part of pack.chunks) {
+        const response = await fetch(part.url);
+        if (!response.ok) throw new Error('资源下载失败（HTTP ' + response.status + '）');
+        const reader = response.body.pipeThrough(new DecompressionStream('gzip')).getReader();
+        const end = offset + part.size;
+        while (true) {
+          const {done, value} = await reader.read();
+          if (done) break;
+          bytes.set(value, offset);
+          offset += value.length;
+          progress.value = offset;
+        }
+        if (offset !== end) throw new Error('资源下载不完整');
+        message.textContent = '正在载入试玩… ' + Math.floor(100 * offset / pack.size) + '%';
+      }
+      await engine.preloadFile(bytes.buffer, 'index.pck');
+    }
+
+    async function play() {
+      const missing = Engine.getMissingFeatures({threads: false});
+      if (missing.length) throw new Error('浏览器缺少 ' + missing.join('、'));
+      const engine = new Engine({...config, onExit: () => showExit('已退出试玩')});
+      if (pack) {
+        if (!window.DecompressionStream) throw new Error('请使用支持解压资源的新版浏览器');
+        await Promise.all([engine.init('index'), loadPack(engine)]);
+        message.textContent = '正在进入榫园…';
+        await engine.start({args: ['--main-pack', 'index.pck', ...config.args]});
+      } else {
+        await engine.startGame();
+      }
+      loading.hidden = true;
+      document.getElementById('canvas').focus();
+    }
+
+    play().catch(error => { console.error(error); showExit('试玩无法载入。' + error.message); });
+  </script>
+</body>
+</html>
+
