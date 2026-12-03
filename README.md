@@ -1,6 +1,6 @@
 # 寒食烬：榫园遗证
 
-**[进入网页版试玩](https://daxcq.github.io/hanshijin-play/)**
+**[进入网页版试玩](https://daxcq.github.io/hanshijin-play/)** · **[下载 Windows 免安装版](https://github.com/Daxcq/hanshijin-play/releases/tag/windows-playtest-2)**
 
 雨夜，林砚踏入榫园。查看物件、拆解木作机关，在质询时出示你找到的证据。
 
