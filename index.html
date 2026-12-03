@@ -31,8 +31,8 @@
   </section>
   <script src="index.js"></script>
   <script>
-    const pack = {"size":270865800,"chunks":[{"url":"data/game-00-06d8e3a63338df5e.bin","size":16777216},{"url":"data/game-01-db879d13bd339424.bin","size":16777216},{"url":"data/game-02-943a1c75c1a8a9ec.bin","size":16777216},{"url":"data/game-03-83b9803ad8743e0e.bin","size":16777216},{"url":"data/game-04-15084ba355ee45bc.bin","size":16777216},{"url":"data/game-05-7461cc90fad0270e.bin","size":16777216},{"url":"data/game-06-5a8b6bdfaf095acb.bin","size":16777216},{"url":"data/game-07-f2415c86492f6ab4.bin","size":16777216},{"url":"data/game-08-4d5fb6ac7b140b18.bin","size":16777216},{"url":"data/game-09-8051aff9a48cdadf.bin","size":16777216},{"url":"data/game-10-c0b1ee77e36bee4f.bin","size":16777216},{"url":"data/game-11-6555a39fb714da6a.bin","size":16777216},{"url":"data/game-12-41254a788fbe3e79.bin","size":16777216},{"url":"data/game-13-dc55d5fa66189852.bin","size":16777216},{"url":"data/game-14-2cf1a6592dbf9f05.bin","size":16777216},{"url":"data/game-15-128ed120c2f308a6.bin","size":16777216},{"url":"data/game-16-4db90b79bfb97ee9.bin","size":2430344}]};
-    const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":270865800,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+    const pack = {"startup":{"url":"data/game-menu-c2b35bde8cee31bc.bin","size":37446818,"download":34754199},"chapters":[{"url":"data/game-00-2482c4bec9bc98f4.bin","size":13821875,"download":11445821},{"url":"data/game-01-23e80b3037d1bee0.bin","size":15454553,"download":12036266},{"url":"data/game-02-4fb2fd8e778f943b.bin","size":16083920,"download":11147265},{"url":"data/game-03-e67ab997ae8c3fd8.bin","size":15797413,"download":9304100},{"url":"data/game-04-7a661c932793fefe.bin","size":13746267,"download":11412847},{"url":"data/game-05-2dc060da2fb3c9d1.bin","size":16522090,"download":12378766},{"url":"data/game-06-7ac6fda60a951097.bin","size":16782818,"download":11360045},{"url":"data/game-07-c01e53e28a0a3ffa.bin","size":15960841,"download":12121798},{"url":"data/game-08-cad0c8074d08accf.bin","size":7471189,"download":6407644},{"url":"data/game-09-24d2d62f0fc8a4a0.bin","size":34324372,"download":33390117},{"url":"data/game-10-154a9724460e6a5c.bin","size":16242810,"download":8226127},{"url":"data/game-11-fe8f554b832ccfc0.bin","size":16683976,"download":11438107},{"url":"data/game-12-14731a32fb89a3b5.bin","size":15312553,"download":9198510},{"url":"data/game-13-68549ea2b707a2de.bin","size":15562874,"download":8100718},{"url":"data/game-14-e3d4beca39427d14.bin","size":3696883,"download":2046871}]};
+    const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":37413760,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
     const loading = document.getElementById('loading');
     const message = document.getElementById('message');
     const progress = document.getElementById('progress');
@@ -43,26 +43,71 @@
       document.getElementById('retry').hidden = false;
     }
 
-    async function loadPack(engine) {
-      const bytes = new Uint8Array(pack.size);
+    async function loadPart(part, onProgress) {
+      const response = await fetch(part.url);
+      if (!response.ok) throw new Error('资源下载失败（HTTP ' + response.status + '）');
+      const reader = response.body.pipeThrough(new DecompressionStream('gzip')).getReader();
+      const bytes = new Uint8Array(part.size);
       let offset = 0;
-      progress.max = pack.size;
-      for (const part of pack.chunks) {
-        const response = await fetch(part.url);
-        if (!response.ok) throw new Error('资源下载失败（HTTP ' + response.status + '）');
-        const reader = response.body.pipeThrough(new DecompressionStream('gzip')).getReader();
-        const end = offset + part.size;
-        while (true) {
-          const {done, value} = await reader.read();
-          if (done) break;
-          bytes.set(value, offset);
-          offset += value.length;
-          progress.value = offset;
-        }
-        if (offset !== end) throw new Error('资源下载不完整');
-        message.textContent = '正在载入试玩… ' + Math.floor(100 * offset / pack.size) + '%';
+      while (true) {
+        const {done, value} = await reader.read();
+        if (done) break;
+        bytes.set(value, offset);
+        offset += value.length;
+        if (onProgress) onProgress(offset);
       }
-      await engine.preloadFile(bytes.buffer, 'index.pck');
+      if (offset !== part.size) throw new Error('资源下载不完整');
+      return bytes.buffer;
+    }
+
+    function prepareChapters(engine) {
+      const state = {
+        count: pack.chapters.length, ready: false, mounted: false, waiting: false,
+        showProgress() {
+          this.waiting = true;
+          loading.hidden = false;
+          if (this.error) return showExit(this.error);
+          message.textContent = '正在准备调查现场…';
+          progress.max = this.count;
+          progress.value = this.completed;
+        },
+        prepareScene() {
+          loading.hidden = false;
+          progress.removeAttribute('value');
+          message.textContent = '正在进入调查现场…';
+        },
+        hideProgress() {
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            loading.hidden = true;
+            document.getElementById('canvas').focus();
+          }));
+        },
+        mountFailed() { showExit('调查资源读取失败，请重新打开试玩。'); },
+        completed: 0
+      };
+      let next = 0;
+      async function worker() {
+        while (next < state.count && !state.error) {
+          const i = next++;
+          const part = pack.chapters[i];
+          let data;
+          try {
+            data = await loadPart(part);
+          } catch {
+            data = await loadPart(part);
+          }
+          engine.copyToFS('/chapter-' + i + '.zip', data);
+          state.completed++;
+          if (state.waiting) progress.value = state.completed;
+        }
+      }
+      state.start = () => Promise.all([worker(), worker()]).then(() => {
+        state.ready = true;
+      }).catch(error => {
+        state.error = '调查资源未能下载。' + error.message;
+        if (state.waiting) showExit(state.error);
+      });
+      return state;
     }
 
     async function play() {
@@ -71,14 +116,20 @@
       const engine = new Engine({...config, onExit: () => showExit('已退出试玩')});
       if (pack) {
         if (!window.DecompressionStream) throw new Error('请使用支持解压资源的新版浏览器');
-        await Promise.all([engine.init('index'), loadPack(engine)]);
+        window.hanshijinPacks = prepareChapters(engine);
+        progress.max = pack.startup.size;
+        const [, menu] = await Promise.all([
+          engine.init('index'), loadPart(pack.startup, size => { progress.value = size; })
+        ]);
+        await engine.preloadFile(menu, 'menu.zip');
         message.textContent = '正在进入榫园…';
-        await engine.start({args: ['--main-pack', 'index.pck', ...config.args]});
+        await engine.start({args: ['--main-pack', 'menu.zip', ...config.args]});
       } else {
         await engine.startGame();
       }
       loading.hidden = true;
       document.getElementById('canvas').focus();
+      if (pack) requestAnimationFrame(() => requestAnimationFrame(() => window.hanshijinPacks.start()));
     }
 
     play().catch(error => { console.error(error); showExit('试玩无法载入。' + error.message); });
