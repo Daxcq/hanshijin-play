@@ -15,6 +15,8 @@
     p { margin: 0 }
     progress { width: min(350px, 75vw); accent-color: #c6ac80 }
     a { color: #cebfa6; text-underline-offset: .23em }
+    #transfer { font-size: .85rem; min-height: 1.4em }
+    #message { max-width: 36em }
     #credits { margin-top: 1.2rem; font-size: .85rem }
   </style>
   
@@ -25,44 +27,109 @@
     <h1>寒食烬 · 榫园遗证</h1>
     <p id="message" role="status">正在载入试玩…</p>
     <progress id="progress" aria-label="资源载入进度"></progress>
+    <p id="transfer" hidden></p>
     <a href="./" id="retry" hidden>重新打开试玩</a>
+    <a href="?compat=1" id="compatibility" hidden>使用低负载模式</a>
     <a id="credits" href="credits/index.html" target="_blank" rel="noopener">制作与素材署名</a>
     <noscript>请启用 JavaScript 后重新打开。</noscript>
   </section>
-  <script src="index.js"></script>
   <script>
-    const pack = {"startup":{"url":"data/game-menu-c134e1a5b298b0bc.bin","size":37447152,"download":34754467},"chapters":[{"url":"data/game-00-d9d503667bd11292.bin","size":13821870,"download":11445840},{"url":"data/game-01-9220cfa2b737f261.bin","size":15454553,"download":12036278},{"url":"data/game-02-4fb2fd8e778f943b.bin","size":16083920,"download":11147265},{"url":"data/game-03-1ba7c4862a897722.bin","size":15797413,"download":9304113},{"url":"data/game-04-b9ffa29e2c26a44b.bin","size":13746272,"download":11412857},{"url":"data/game-05-d1975ddfe0f6ab80.bin","size":16522090,"download":12378776},{"url":"data/game-06-f000cc5fdb6b3832.bin","size":16782818,"download":11360041},{"url":"data/game-07-ca31a453fd1c2fb8.bin","size":15960841,"download":12121805},{"url":"data/game-08-4c69d945d1b5940e.bin","size":7471191,"download":6407649},{"url":"data/game-09-11f9c14ab4807169.bin","size":34324372,"download":33390110},{"url":"data/game-10-f40a9869988963e7.bin","size":16242810,"download":8226133},{"url":"data/game-11-2332e03e27dbcf0d.bin","size":16683976,"download":11438102},{"url":"data/game-12-efd3741b52711c4b.bin","size":15312553,"download":9198064},{"url":"data/game-13-5f84a906acb16a1d.bin","size":15562870,"download":8100737},{"url":"data/game-14-5a34702b943e035d.bin","size":3697220,"download":2047229}],"archiveShaders":"data/archive-85dd3b34a5baf2b5.bin"};
-    const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":37414096,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+    const pack = {"startup":{"url":"data/game-menu-17bf24c8e7e0c9f1.bin","size":39240244,"download":37071799},"chapters":[{"url":"data/game-00-cdc23c99d13bb1b4.bin","size":15965675,"download":15873210},{"url":"data/game-01-a5c4d14fc57731cb.bin","size":16636745,"download":16208176},{"url":"data/game-02-adb976ec86d7d94d.bin","size":16773561,"download":16766552},{"url":"data/game-03-eaf896eb83656ddd.bin","size":14139579,"download":14056680},{"url":"data/game-04-8ef8c16cc2935a43.bin","size":15167189,"download":13873353},{"url":"data/game-05-db9017b732a17fce.bin","size":16315125,"download":13783981},{"url":"data/game-06-ba0e1fdf34ab00d3.bin","size":16128712,"download":15512232},{"url":"data/game-07-dacd7c37f534f9a7.bin","size":15907262,"download":15850024},{"url":"data/game-08-5c08ad90def328ae.bin","size":5324029,"download":5292632},{"url":"data/game-09-7cafa11f7a139ce2.bin","size":34324372,"download":33390112},{"url":"data/game-10-29b13eae7a6e4c5e.bin","size":15714930,"download":15707287},{"url":"data/game-11-3161e55c3048b480.bin","size":16559638,"download":16549117},{"url":"data/game-12-f03b93da4c0e912f.bin","size":15707983,"download":15412228},{"url":"data/game-13-bbcc179e400b83fd.bin","size":2703880,"download":2541163}],"archiveShaders":"data/archive-85dd3b34a5baf2b5.bin"};
+    const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":39207128,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
     const loading = document.getElementById('loading');
     const message = document.getElementById('message');
     const progress = document.getElementById('progress');
+    const transfer = document.getElementById('transfer');
+    const compatibility = document.getElementById('compatibility');
+    const canvas = document.getElementById('canvas');
+    const lowLoad = new URLSearchParams(location.search).get('compat') === '1';
+    document.getElementById('retry').href = lowLoad ? '?compat=1' : './';
+    let stopped = false;
+
     function showExit(text) {
+      stopped = true;
       loading.hidden = false;
       message.textContent = text;
       progress.hidden = true;
+      transfer.hidden = true;
       document.getElementById('retry').hidden = false;
+      compatibility.hidden = lowLoad || text.includes('WebGL 2');
+    }
+
+    function configureCanvas() {
+      const maxWidth = lowLoad ? 960 : 1920;
+      const maxHeight = lowLoad ? 540 : 1080;
+      function resize() {
+        const width = Math.max(1, canvas.clientWidth);
+        const height = Math.max(1, canvas.clientHeight);
+        const scale = Math.min(devicePixelRatio || 1, maxWidth / width, maxHeight / height);
+        canvas.width = Math.round(width * scale);
+        canvas.height = Math.round(height * scale);
+      }
+      resize();
+      window.addEventListener('resize', resize);
+    }
+
+    function loadEngineScript() {
+      return new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        const timer = setTimeout(() => {
+          script.remove();
+          reject(new Error('游戏引擎脚本长时间未响应'));
+        }, 45000);
+        script.src = 'index.js';
+        script.onload = () => { clearTimeout(timer); resolve(); };
+        script.onerror = () => { clearTimeout(timer); reject(new Error('游戏引擎脚本下载失败')); };
+        document.head.appendChild(script);
+      });
+    }
+
+    async function withIdleLimit(task, milliseconds, text) {
+      let lastActivity = performance.now();
+      let timer;
+      const touch = () => { lastActivity = performance.now(); };
+      const limit = new Promise((_, reject) => {
+        timer = setInterval(() => {
+          if (document.hidden) touch();
+          if (performance.now() - lastActivity > milliseconds) reject(new Error(text));
+        }, 1000);
+      });
+      try {
+        return await Promise.race([task(touch), limit]);
+      } finally {
+        clearInterval(timer);
+      }
     }
 
     async function loadPart(part, onProgress) {
-      const response = await fetch(part.url);
-      if (!response.ok) throw new Error('资源下载失败（HTTP ' + response.status + '）');
-      const reader = response.body.pipeThrough(new DecompressionStream('gzip')).getReader();
-      const bytes = new Uint8Array(part.size);
-      let offset = 0;
-      while (true) {
-        const {done, value} = await reader.read();
-        if (done) break;
-        bytes.set(value, offset);
-        offset += value.length;
-        if (onProgress) onProgress(offset);
+      const abort = new AbortController();
+      try {
+        return await withIdleLimit(async touch => {
+          const response = await fetch(part.url, {signal: abort.signal});
+          if (!response.ok) throw new Error('资源下载失败（HTTP ' + response.status + '）');
+          if (!response.body) throw new Error('资源响应为空');
+          const reader = response.body.pipeThrough(new DecompressionStream('gzip')).getReader();
+          const bytes = new Uint8Array(part.size);
+          let offset = 0;
+          while (true) {
+            const {done, value} = await reader.read();
+            if (done) break;
+            bytes.set(value, offset);
+            offset += value.length;
+            touch();
+            if (onProgress) onProgress(offset);
+          }
+          if (offset !== part.size) throw new Error('资源下载不完整');
+          return bytes.buffer;
+        }, 45000, '游戏资源下载停滞，请检查网络后重试');
+      } finally {
+        abort.abort();
       }
-      if (offset !== part.size) throw new Error('资源下载不完整');
-      return bytes.buffer;
     }
 
     async function warmArchive(url) {
       if (new URLSearchParams(location.search).get('captureShaders') === '1') return;
-      const gl = document.getElementById('canvas').getContext('webgl2');
+      const gl = canvas.getContext('webgl2');
       const extension = gl?.getExtension('KHR_parallel_shader_compile');
       if (!extension || !url) return;
       const programs = new Set();
@@ -82,7 +149,7 @@
           }
           return shaders.get(id);
         }
-        const limit = Math.min(12, Math.max(2, navigator.hardwareConcurrency || 4));
+        const limit = Math.min(lowLoad ? 4 : 12, Math.max(2, navigator.hardwareConcurrency || 4));
         const deadline = performance.now() + 25000;
         let next = 0;
         let failures = 0;
@@ -113,17 +180,25 @@
     }
 
     function prepareChapters(engine) {
+      const downloaded = new Array(pack.chapters.length).fill(0);
+      const totalBytes = pack.chapters.reduce((sum, part) => sum + part.size, 0);
+      const fetchChapter = (part, i) => loadPart(part, bytes => {
+        downloaded[i] = bytes;
+        if (state.waiting) progress.value = downloaded.reduce((sum, value) => sum + value, 0);
+      });
       const state = {
         count: pack.chapters.length, ready: false, mounted: false, waiting: false, archiveReady: false,
+        failed: false, lowLoad,
         showProgress() {
           this.waiting = true;
           loading.hidden = false;
           if (this.error) return showExit(this.error);
           message.textContent = '正在准备调查现场…';
-          progress.max = this.count;
-          progress.value = this.completed;
+          progress.max = totalBytes;
+          progress.value = downloaded.reduce((sum, value) => sum + value, 0);
         },
         prepareScene() {
+          this.waiting = false;
           loading.hidden = false;
           progress.removeAttribute('value');
           message.textContent = '正在进入调查现场…';
@@ -144,18 +219,19 @@
           const part = pack.chapters[i];
           let data;
           try {
-            data = await loadPart(part);
+            data = await fetchChapter(part, i);
           } catch {
-            data = await loadPart(part);
+            downloaded[i] = 0;
+            data = await fetchChapter(part, i);
           }
           engine.copyToFS('/chapter-' + i + '.zip', data);
           state.completed++;
-          if (state.waiting) progress.value = state.completed;
         }
       }
-      state.start = () => Promise.all([worker(), worker()]).then(() => {
+      state.start = () => Promise.all(lowLoad ? [worker()] : [worker(), worker()]).then(() => {
         state.ready = true;
       }).catch(error => {
+        state.failed = true;
         state.error = '调查资源未能下载。' + error.message;
         if (state.waiting) showExit(state.error);
       });
@@ -163,24 +239,70 @@
     }
 
     async function play() {
+      if (typeof WebAssembly !== 'object') throw new Error('当前浏览器不支持 WebAssembly，请用新版 Edge、Chrome 或 Firefox 打开');
+      if (!window.DecompressionStream && pack) {
+        throw new Error('当前浏览器不支持游戏资源解压，请用新版 Edge、Chrome 或 Firefox 打开');
+      }
+      message.textContent = '正在连接游戏引擎…';
+      compatibility.hidden = lowLoad;
+      await loadEngineScript();
       const missing = Engine.getMissingFeatures({threads: false});
+      if (missing.some(feature => feature.startsWith('WebGL2'))) {
+        throw new Error('当前浏览器无法开启 WebGL 2。请用新版 Edge、Chrome 或 Firefox，并在浏览器设置中启用图形硬件加速');
+      }
       if (missing.length) throw new Error('浏览器缺少 ' + missing.join('、'));
-      const engine = new Engine({...config, onExit: () => showExit('已退出试玩')});
+      configureCanvas();
+      let contextLost = false;
+      canvas.addEventListener('webglcontextlost', () => {
+        contextLost = true;
+        showExit('浏览器已中断图形渲染。请重新打开试玩。');
+      });
+      let engineProgress = () => {};
+      const engine = new Engine({...config, canvasResizePolicy: 0, onProgress: bytes => engineProgress(bytes),
+        onExit: code => showExit(code ? '游戏引擎已停止。请重新打开试玩。' : '已退出试玩')});
       if (pack) {
-        if (!window.DecompressionStream) throw new Error('请使用支持解压资源的新版浏览器');
         window.hanshijinPacks = prepareChapters(engine);
-        progress.max = pack.startup.size;
+        const totalEngineBytes = config.fileSizes['index.wasm'];
+        let downloadedEngine = 0;
+        let downloadedMenu = 0;
+        const update = () => {
+          if (stopped) return;
+          progress.value = downloadedEngine + downloadedMenu;
+          const mb = value => Math.round(value / 1000000);
+          transfer.textContent = '引擎 ' + mb(downloadedEngine) + '/' + mb(totalEngineBytes) + ' MB · 首屏 ' +
+            mb(downloadedMenu) + '/' + mb(pack.startup.size) + ' MB';
+        };
+        progress.max = totalEngineBytes + pack.startup.size;
+        message.textContent = '正在下载游戏引擎和首屏资源…';
+        transfer.hidden = false;
+        update();
         const [, menu] = await Promise.all([
-          engine.init('index'), loadPart(pack.startup, size => { progress.value = size; })
+          withIdleLimit(touch => {
+            engineProgress = bytes => {
+              if (stopped) return;
+              if (bytes > downloadedEngine) touch();
+              downloadedEngine = bytes;
+              if (bytes >= totalEngineBytes) message.textContent = '正在初始化游戏引擎…';
+              update();
+            };
+            return Engine.load('index', totalEngineBytes).catch(() => {
+              throw new Error('游戏引擎下载失败，请检查网络后重试');
+            }).then(() => engine.init()).finally(() => { engineProgress = () => {}; });
+          }, 75000, '游戏引擎长时间未响应，请重新打开试玩'),
+          loadPart(pack.startup, bytes => { downloadedMenu = bytes; update(); })
         ]);
         await engine.preloadFile(menu, 'menu.zip');
+        transfer.hidden = true;
+        progress.removeAttribute('value');
         message.textContent = '正在进入榫园…';
-        await engine.start({args: ['--main-pack', 'menu.zip', ...config.args]});
+        await withIdleLimit(() => engine.start({args: ['--main-pack', 'menu.zip', ...config.args]}),
+          60000, '游戏标题长时间未出现，请重新打开试玩');
       } else {
         await engine.startGame();
       }
+      if (contextLost) return;
       loading.hidden = true;
-      document.getElementById('canvas').focus();
+      canvas.focus();
       if (pack) requestAnimationFrame(() => requestAnimationFrame(() => {
         const state = window.hanshijinPacks;
         // Godot compiles normally if the optional driver warm-up is unavailable.
