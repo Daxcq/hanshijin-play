@@ -31,8 +31,8 @@
   </section>
   <script src="index.js"></script>
   <script>
-    const pack = {"startup":{"url":"data/game-menu-c2b35bde8cee31bc.bin","size":37446818,"download":34754199},"chapters":[{"url":"data/game-00-2482c4bec9bc98f4.bin","size":13821875,"download":11445821},{"url":"data/game-01-23e80b3037d1bee0.bin","size":15454553,"download":12036266},{"url":"data/game-02-4fb2fd8e778f943b.bin","size":16083920,"download":11147265},{"url":"data/game-03-e67ab997ae8c3fd8.bin","size":15797413,"download":9304100},{"url":"data/game-04-7a661c932793fefe.bin","size":13746267,"download":11412847},{"url":"data/game-05-2dc060da2fb3c9d1.bin","size":16522090,"download":12378766},{"url":"data/game-06-7ac6fda60a951097.bin","size":16782818,"download":11360045},{"url":"data/game-07-c01e53e28a0a3ffa.bin","size":15960841,"download":12121798},{"url":"data/game-08-cad0c8074d08accf.bin","size":7471189,"download":6407644},{"url":"data/game-09-24d2d62f0fc8a4a0.bin","size":34324372,"download":33390117},{"url":"data/game-10-154a9724460e6a5c.bin","size":16242810,"download":8226127},{"url":"data/game-11-fe8f554b832ccfc0.bin","size":16683976,"download":11438107},{"url":"data/game-12-14731a32fb89a3b5.bin","size":15312553,"download":9198510},{"url":"data/game-13-68549ea2b707a2de.bin","size":15562874,"download":8100718},{"url":"data/game-14-e3d4beca39427d14.bin","size":3696883,"download":2046871}]};
-    const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":37413760,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+    const pack = {"startup":{"url":"data/game-menu-c134e1a5b298b0bc.bin","size":37447152,"download":34754467},"chapters":[{"url":"data/game-00-d9d503667bd11292.bin","size":13821870,"download":11445840},{"url":"data/game-01-9220cfa2b737f261.bin","size":15454553,"download":12036278},{"url":"data/game-02-4fb2fd8e778f943b.bin","size":16083920,"download":11147265},{"url":"data/game-03-1ba7c4862a897722.bin","size":15797413,"download":9304113},{"url":"data/game-04-b9ffa29e2c26a44b.bin","size":13746272,"download":11412857},{"url":"data/game-05-d1975ddfe0f6ab80.bin","size":16522090,"download":12378776},{"url":"data/game-06-f000cc5fdb6b3832.bin","size":16782818,"download":11360041},{"url":"data/game-07-ca31a453fd1c2fb8.bin","size":15960841,"download":12121805},{"url":"data/game-08-4c69d945d1b5940e.bin","size":7471191,"download":6407649},{"url":"data/game-09-11f9c14ab4807169.bin","size":34324372,"download":33390110},{"url":"data/game-10-f40a9869988963e7.bin","size":16242810,"download":8226133},{"url":"data/game-11-2332e03e27dbcf0d.bin","size":16683976,"download":11438102},{"url":"data/game-12-efd3741b52711c4b.bin","size":15312553,"download":9198064},{"url":"data/game-13-5f84a906acb16a1d.bin","size":15562870,"download":8100737},{"url":"data/game-14-5a34702b943e035d.bin","size":3697220,"download":2047229}],"archiveShaders":"data/archive-85dd3b34a5baf2b5.bin"};
+    const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":37414096,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
     const loading = document.getElementById('loading');
     const message = document.getElementById('message');
     const progress = document.getElementById('progress');
@@ -60,9 +60,61 @@
       return bytes.buffer;
     }
 
+    async function warmArchive(url) {
+      if (new URLSearchParams(location.search).get('captureShaders') === '1') return;
+      const gl = document.getElementById('canvas').getContext('webgl2');
+      const extension = gl?.getExtension('KHR_parallel_shader_compile');
+      if (!extension || !url) return;
+      const programs = new Set();
+      const shaders = new Map();
+      try {
+        const response = await fetch(url, {signal: AbortSignal.timeout(8000)});
+        if (!response.ok) return;
+        const decoded = response.body.pipeThrough(new DecompressionStream('gzip'));
+        const [lines, sources, pairs] = await new Response(decoded).json();
+        function compile(id, stage) {
+          if (!shaders.has(id)) {
+            const shader = gl.createShader(stage);
+            if (!shader) throw new Error('WebGL context unavailable');
+            shaders.set(id, shader);
+            gl.shaderSource(shader, sources[id].map(i => lines[i]).join('\n'));
+            gl.compileShader(shader);
+          }
+          return shaders.get(id);
+        }
+        const limit = Math.min(12, Math.max(2, navigator.hardwareConcurrency || 4));
+        const deadline = performance.now() + 25000;
+        let next = 0;
+        let failures = 0;
+        while ((next < pairs.length || programs.size) && !gl.isContextLost() && performance.now() < deadline) {
+          for (const program of programs) {
+            if (gl.getProgramParameter(program, extension.COMPLETION_STATUS_KHR)) {
+              if (!gl.getProgramParameter(program, gl.LINK_STATUS) && ++failures >= 3) return;
+              gl.deleteProgram(program);
+              programs.delete(program);
+            }
+          }
+          const stop = Math.min(next + 6, pairs.length);
+          while (next < stop && programs.size < limit) {
+            const [vertex, fragment] = pairs[next++];
+            const program = gl.createProgram();
+            if (!program) return;
+            programs.add(program);
+            gl.attachShader(program, compile(fragment, gl.FRAGMENT_SHADER));
+            gl.attachShader(program, compile(vertex, gl.VERTEX_SHADER));
+            gl.linkProgram(program);
+          }
+          await new Promise(resolve => setTimeout(resolve, 16));
+        }
+      } finally {
+        for (const program of programs) gl.deleteProgram(program);
+        for (const shader of shaders.values()) gl.deleteShader(shader);
+      }
+    }
+
     function prepareChapters(engine) {
       const state = {
-        count: pack.chapters.length, ready: false, mounted: false, waiting: false,
+        count: pack.chapters.length, ready: false, mounted: false, waiting: false, archiveReady: false,
         showProgress() {
           this.waiting = true;
           loading.hidden = false;
@@ -129,7 +181,12 @@
       }
       loading.hidden = true;
       document.getElementById('canvas').focus();
-      if (pack) requestAnimationFrame(() => requestAnimationFrame(() => window.hanshijinPacks.start()));
+      if (pack) requestAnimationFrame(() => requestAnimationFrame(() => {
+        const state = window.hanshijinPacks;
+        // Godot compiles normally if the optional driver warm-up is unavailable.
+        warmArchive(pack.archiveShaders).catch(() => {}).finally(() => { state.archiveReady = true; });
+        state.start();
+      }));
     }
 
     play().catch(error => { console.error(error); showExit('试玩无法载入。' + error.message); });
